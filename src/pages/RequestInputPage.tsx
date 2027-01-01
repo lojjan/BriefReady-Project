@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Circle,
-  Info,
   Loader2,
   RotateCcw,
+  Save,
   Sparkles,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
@@ -20,9 +21,20 @@ import {
   EXAMPLE_CLIENT_REQUEST,
   EXAMPLE_PROJECT_NAME,
   SAMPLE_REQUESTS,
-  runLocalAnalysisWithStages,
 } from '../lib/requestAnalyzer';
-import type { AnalysisStageInfo, SampleRequestOption } from '../types/brief';
+import type { SampleRequestOption } from '../types/brief';
+
+type RequestStepStatus = 'pending' | 'active' | 'done' | 'error';
+
+interface RequestStep {
+  id: number;
+  title: string;
+  description: string;
+  status: RequestStepStatus;
+}
+
+const MAX_REQUEST_LENGTH = 12_000;
+const MIN_REQUEST_LENGTH = 15;
 
 export const RequestInputPage: React.FC = () => {
   const navigate = useNavigate();
@@ -30,26 +42,39 @@ export const RequestInputPage: React.FC = () => {
     draftProjectName,
     draftRequestText,
     analysis,
+    activeBriefId,
+    isAnalysisSaving,
     setDraftProjectName,
     setDraftRequestText,
-    saveAnalysis,
+    analyzeAndSaveRequest,
+    saveCurrentAnalysis,
   } = useApp();
   const { showToast } = useToast();
 
   const [error, setError] = useState<string | undefined>();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
-  const [stages, setStages] = useState<AnalysisStageInfo[]>([]);
+  const [completedSavedId, setCompletedSavedId] = useState<string | null>(null);
+  const [steps, setSteps] = useState<RequestStep[]>([]);
+
+  const submitLockRef = useRef(false);
   const progressRef = useRef<HTMLDivElement | null>(null);
 
   const handleLoadExample = (sample?: SampleRequestOption) => {
     setDraftProjectName(sample ? sample.projectName : EXAMPLE_PROJECT_NAME);
     setDraftRequestText(sample ? sample.text : EXAMPLE_CLIENT_REQUEST);
     setError(undefined);
+    setSubmitError(null);
+    setSaveWarning(null);
     setIsComplete(false);
-    setStages([]);
+    setCompletedSavedId(null);
+    setSteps([]);
     showToast(
-      sample ? `Loaded "${sample.label}" (${sample.channel}) sample.` : 'Sample client request loaded.',
+      sample
+        ? `Loaded "${sample.label}" (${sample.channel}) sample.`
+        : 'Sample client request loaded.',
       'info'
     );
   };
@@ -58,58 +83,165 @@ export const RequestInputPage: React.FC = () => {
     setDraftProjectName('');
     setDraftRequestText('');
     setError(undefined);
+    setSubmitError(null);
+    setSaveWarning(null);
     setIsComplete(false);
-    setStages([]);
+    setCompletedSavedId(null);
+    setSteps([]);
     showToast('Request input cleared.', 'info');
   };
 
   const handleAnalyse = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitLockRef.current || isProcessing) return;
+
     const trimmed = draftRequestText.trim();
     if (!trimmed) {
       setError('Please paste a client project request or click Example Request.');
       return;
     }
-    if (trimmed.length < 15) {
-      setError('Please provide a slightly longer request so BriefReady can analyse it.');
+    if (trimmed.length < MIN_REQUEST_LENGTH) {
+      setError(
+        `Please provide at least ${MIN_REQUEST_LENGTH} characters so BriefReady can analyse it.`
+      );
+      return;
+    }
+    if (trimmed.length > MAX_REQUEST_LENGTH) {
+      setError(`Client request must be at most ${MAX_REQUEST_LENGTH.toLocaleString()} characters.`);
       return;
     }
 
+    submitLockRef.current = true;
     setError(undefined);
+    setSubmitError(null);
+    setSaveWarning(null);
     setIsComplete(false);
+    setCompletedSavedId(null);
     setIsProcessing(true);
+
+    setSteps([
+      {
+        id: 1,
+        title: 'Validate request',
+        description: 'Checked input length and preserved the original client message.',
+        status: 'done',
+      },
+      {
+        id: 2,
+        title: 'Analyse with AI',
+        description:
+          'Extracting confirmed, unclear, and missing requirements, risks, and questions.',
+        status: 'active',
+      },
+      {
+        id: 3,
+        title: 'Save to your workspace',
+        description: 'Storing the validated analysis in your private project history.',
+        status: 'pending',
+      },
+    ]);
 
     window.setTimeout(() => {
       progressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 80);
 
     try {
-      const result = await runLocalAnalysisWithStages(
-        trimmed,
-        draftProjectName,
-        (nextStages) => setStages(nextStages)
-      );
-      saveAnalysis(result);
-      setIsComplete(true);
-      showToast('Analysis complete. Ready to review findings.', 'success');
-    } catch {
-      showToast('Could not complete analysis. Please try again.', 'error');
+      const result = await analyzeAndSaveRequest(trimmed, draftProjectName);
+
+      if (!result.ok) {
+        setSubmitError(result.error || 'Could not complete analysis. Please try again.');
+        setSteps((prev) =>
+          prev.map((step) =>
+            step.id === 2
+              ? { ...step, status: 'error', description: result.error || 'AI analysis failed.' }
+              : step
+          )
+        );
+        showToast(result.error || 'Could not complete analysis.', 'error');
+        return;
+      }
+
+      if (result.saved && result.savedId) {
+        setCompletedSavedId(result.savedId);
+        setIsComplete(true);
+        setSteps((prev) =>
+          prev.map((step) => ({
+            ...step,
+            status: 'done',
+            description:
+              step.id === 2
+                ? 'Structured findings validated against your original request.'
+                : step.id === 3
+                ? 'Saved to your account history.'
+                : step.description,
+          }))
+        );
+        showToast('Analysis complete and saved to your workspace.', 'success');
+      } else {
+        setIsComplete(true);
+        setSaveWarning(
+          result.saveError ||
+            'Analysis completed, but saving to your account failed. You can retry saving or view your analysis now.'
+        );
+        setSteps((prev) =>
+          prev.map((step) => {
+            if (step.id === 2) {
+              return {
+                ...step,
+                status: 'done',
+                description: 'Structured findings validated against your original request.',
+              };
+            }
+            if (step.id === 3) {
+              return {
+                ...step,
+                status: 'error',
+                description: result.saveError || 'Saving to your workspace failed.',
+              };
+            }
+            return step;
+          })
+        );
+        showToast('Analysis completed, but saving failed. Please retry saving.', 'error');
+      }
     } finally {
+      submitLockRef.current = false;
       setIsProcessing(false);
+    }
+  };
+
+  const handleRetrySave = async () => {
+    const result = await saveCurrentAnalysis();
+    if (result.ok && result.id) {
+      setCompletedSavedId(result.id);
+      setSaveWarning(null);
+      setSteps((prev) =>
+        prev.map((step) =>
+          step.id === 3
+            ? { ...step, status: 'done', description: 'Saved to your account history.' }
+            : step
+        )
+      );
+      showToast('Analysis saved to your workspace.', 'success');
+    } else {
+      setSaveWarning(result.error || 'Could not save analysis right now.');
+      showToast(result.error || 'Could not save analysis right now.', 'error');
     }
   };
 
   const wordCount = draftRequestText.trim()
     ? draftRequestText.trim().split(/\s+/).length
     : 0;
-  const completedCount = stages.filter((s) => s.status === 'Completed').length;
-  const totalCount = stages.length || 7;
-  const progressPercent = stages.length > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  const lastAnalysisPath = activeBriefId ? `/analysis/${activeBriefId}` : '/analysis';
+  const targetAnalysisPath = completedSavedId
+    ? `/analysis/${completedSavedId}`
+    : lastAnalysisPath;
 
   return (
     <AppShell
       pageTitle="Request Input & Analysis"
-      pageSubtitle="Page 2 · Paste the original client message to begin analysis"
+      pageSubtitle="Page 2 · Paste the original client message to begin AI analysis"
     >
       <div className="space-y-6">
         {/* Heading */}
@@ -124,8 +256,8 @@ export const RequestInputPage: React.FC = () => {
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-[#525252] max-w-2xl">
               Paste a client request received through email, WhatsApp, or any chat
-              thread. BriefReady preserves the original message and separates confirmed
-              items from unclear or missing details.
+              thread. BriefReady preserves the original message, analyses it with AI, and
+              saves the structured findings to your account.
             </p>
           </div>
 
@@ -133,10 +265,10 @@ export const RequestInputPage: React.FC = () => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => navigate('/analysis')}
+              onClick={() => navigate(lastAnalysisPath)}
               className="self-start sm:self-auto"
             >
-              View last analysis
+              View active analysis
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}
@@ -152,8 +284,9 @@ export const RequestInputPage: React.FC = () => {
               placeholder="e.g. E-commerce Website Redesign"
               value={draftProjectName}
               onChange={(e) => setDraftProjectName(e.target.value)}
-              hint="Helps you identify this brief on the Analysis Dashboard and final output."
+              hint="Helps you identify this brief in Saved Projects, the Analysis Dashboard, and the final output."
               disabled={isProcessing}
+              maxLength={120}
             />
 
             <Textarea
@@ -165,9 +298,10 @@ export const RequestInputPage: React.FC = () => {
               onChange={(e) => {
                 setDraftRequestText(e.target.value);
                 if (error) setError(undefined);
+                if (submitError) setSubmitError(null);
               }}
               error={error}
-              hint={`${wordCount} ${wordCount === 1 ? 'word' : 'words'} · ${draftRequestText.trim().length} characters · No external email or messaging integration required.`}
+              hint={`${wordCount} ${wordCount === 1 ? 'word' : 'words'} · ${draftRequestText.trim().length} / ${MAX_REQUEST_LENGTH.toLocaleString()} characters`}
               disabled={isProcessing}
             />
 
@@ -186,6 +320,13 @@ export const RequestInputPage: React.FC = () => {
               ))}
             </div>
 
+            {submitError && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-3 text-xs leading-relaxed text-[#991B1B]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2.5">
                 <Button
@@ -203,7 +344,10 @@ export const RequestInputPage: React.FC = () => {
                   variant="ghost"
                   size="sm"
                   onClick={handleClear}
-                  disabled={isProcessing || (!draftProjectName && !draftRequestText && stages.length === 0)}
+                  disabled={
+                    isProcessing ||
+                    (!draftProjectName && !draftRequestText && steps.length === 0)
+                  }
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Clear
@@ -232,124 +376,147 @@ export const RequestInputPage: React.FC = () => {
           </form>
         </Card>
 
-        {/* Analysis Progress Section */}
-        {stages.length > 0 && (
+        {/* Honest Backend Progress Card */}
+        {steps.length > 0 && (
           <div ref={progressRef}>
             <Card className="p-5 sm:p-7">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-lg font-bold tracking-[-0.02em] text-[#0A0A0A]">
-                    Analysis Progress
+                    Analysis Status
                   </h2>
                   <p className="mt-0.5 text-sm text-[#525252]">
-                    {isComplete
-                      ? 'All 7 stages completed. Review your structured analysis below.'
-                      : 'Running each requirement check sequentially in your browser.'}
+                    {isProcessing
+                      ? 'Submitting your request to the BriefReady backend. Please keep this page open.'
+                      : submitError
+                      ? 'The request could not be completed. Adjust and try again.'
+                      : saveWarning
+                      ? 'Analysis succeeded, but saving to your project history needs a retry.'
+                      : 'Your AI analysis is complete and saved to your project history.'}
                   </p>
                 </div>
-                <Badge variant={isComplete ? 'confirmed' : 'accent'} dot>
-                  <span className="tabular-nums">{progressPercent}%</span> complete
+                <Badge
+                  variant={
+                    submitError || saveWarning
+                      ? 'missing'
+                      : isComplete
+                      ? 'confirmed'
+                      : 'accent'
+                  }
+                  dot
+                >
+                  {isProcessing
+                    ? 'Processing'
+                    : submitError
+                    ? 'Failed'
+                    : saveWarning
+                    ? 'Save pending'
+                    : 'Saved'}
                 </Badge>
               </div>
 
-              {/* Linear progress bar */}
-              <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#F0F0F0]">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    isComplete ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
-                  }`}
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-
-              {/* Honest frontend-only note */}
-              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-3.5 py-2.5 text-xs leading-relaxed text-[#525252]">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#737373]" aria-hidden="true" />
-                <span>
-                  Frontend demo mode: each stage runs deterministic rule-based checks
-                  locally in your browser. No external AI API is connected yet.
-                </span>
-              </div>
-
-              {/* 7 Stages */}
               <ol className="mt-5 divide-y divide-[#F0F0F0] rounded-xl border border-[#ECECEC] bg-white overflow-hidden">
-                {stages.map((stage) => {
-                  const statusBadgeVariant =
-                    stage.status === 'Completed'
-                      ? 'confirmed'
-                      : stage.status === 'In Progress'
-                      ? 'unclear'
-                      : 'neutral';
-
-                  return (
-                    <li
-                      key={stage.id}
-                      className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span className="mt-0.5 shrink-0">
-                          {stage.status === 'Completed' ? (
-                            <CheckCircle2
-                              className="h-4 w-4 text-[#16A34A]"
-                              aria-hidden="true"
-                            />
-                          ) : stage.status === 'In Progress' ? (
-                            <Loader2
-                              className="h-4 w-4 animate-spin text-[#D97706]"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Circle
-                              className="h-4 w-4 text-[#D4D4D4]"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#0A0A0A]">
-                            <span className="tabular-nums text-[#737373] mr-1.5">
-                              {stage.id}.
-                            </span>
-                            {stage.title}
-                          </p>
-                          <p className="text-xs text-[#525252]">
-                            {stage.description}
-                            {stage.detail && (
-                              <span className="font-medium text-[#171717]">
-                                {' '}
-                                · {stage.detail}
-                              </span>
-                            )}
-                          </p>
-                        </div>
+                {steps.map((step) => (
+                  <li
+                    key={step.id}
+                    className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="mt-0.5 shrink-0">
+                        {step.status === 'done' ? (
+                          <CheckCircle2
+                            className="h-4 w-4 text-[#16A34A]"
+                            aria-hidden="true"
+                          />
+                        ) : step.status === 'active' ? (
+                          <Loader2
+                            className="h-4 w-4 animate-spin text-[#D97706]"
+                            aria-hidden="true"
+                          />
+                        ) : step.status === 'error' ? (
+                          <AlertCircle
+                            className="h-4 w-4 text-[#DC2626]"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Circle
+                            className="h-4 w-4 text-[#D4D4D4]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#0A0A0A]">
+                          <span className="tabular-nums text-[#737373] mr-1.5">
+                            {step.id}.
+                          </span>
+                          {step.title}
+                        </p>
+                        <p className="text-xs text-[#525252]">{step.description}</p>
                       </div>
-                      <Badge variant={statusBadgeVariant} className="self-start sm:self-center shrink-0">
-                        {stage.status}
-                      </Badge>
-                    </li>
-                  );
-                })}
+                    </div>
+                  </li>
+                ))}
               </ol>
 
-              {isComplete && (
+              {isComplete && !saveWarning && (
                 <div className="mt-6 flex flex-col gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-[#15803D]">
                       Ready to review your findings
                     </p>
                     <p className="text-xs text-[#166534]/90">
-                      Confirmed, unclear, and missing requirements are organised on the
-                      Analysis Dashboard.
+                      Confirmed, unclear, and missing requirements are saved in your
+                      workspace and ready on the Analysis Dashboard.
                     </p>
                   </div>
                   <Button
                     variant="primary"
                     size="md"
-                    onClick={() => navigate('/analysis')}
+                    onClick={() => navigate(targetAnalysisPath)}
                   >
                     View Analysis
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
+                </div>
+              )}
+
+              {isComplete && saveWarning && (
+                <div className="mt-6 flex flex-col gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#991B1B]">
+                      Analysis generated, not yet saved
+                    </p>
+                    <p className="text-xs text-[#7F1D1D]">{saveWarning}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isAnalysisSaving}
+                      onClick={() => void handleRetrySave()}
+                    >
+                      {isAnalysisSaving ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          Saving…
+                        </>
+                      ) : (
+                        <>
+                          <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                          Retry Save
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => navigate(targetAnalysisPath)}
+                    >
+                      View Analysis
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
               )}
             </Card>

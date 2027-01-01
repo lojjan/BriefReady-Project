@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileInput,
   FileText,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -47,11 +48,38 @@ export const AppShell: React.FC<AppShellProps> = ({
   pageTitle,
   pageSubtitle,
 }) => {
-  const { user, analysis, logoutAccount } = useApp();
+  const { user, analysis, activeBriefId, savedBriefs, saveStatus, logoutAccount } = useApp();
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const isInputRoute = location.pathname === '/new-brief';
+  const isAnalysisRoute = location.pathname === '/analysis' || location.pathname.startsWith('/analysis/');
+  const isBriefRoute = location.pathname === '/brief' || location.pathname.startsWith('/brief/');
+  const isHistoryRoute = location.pathname === '/history';
+
+  const analysisPath = activeBriefId ? `/analysis/${activeBriefId}` : '/analysis';
+  const briefPath = activeBriefId ? `/brief/${activeBriefId}` : '/brief';
+
+  const statusChip = (() => {
+    if (saveStatus === 'saving') {
+      return { label: 'Saving…', dotClass: 'bg-[#D97706]' };
+    }
+    if (saveStatus === 'unsaved') {
+      return { label: 'Unsaved changes', dotClass: 'bg-[#D97706]' };
+    }
+    if (saveStatus === 'error') {
+      return { label: 'Save failed', dotClass: 'bg-[#DC2626]' };
+    }
+    if (activeBriefId) {
+      return { label: 'Saved to workspace', dotClass: 'bg-[#16A34A]' };
+    }
+    if (analysis?.isSampleMatch) {
+      return { label: 'Sample preview', dotClass: 'bg-[#737373]' };
+    }
+    return { label: 'Synced workspace', dotClass: 'bg-[#16A34A]' };
+  })();
 
   const profileName = user?.name || 'Freelancer';
   const profileEmail = user?.email || '';
@@ -105,14 +133,25 @@ export const AppShell: React.FC<AppShellProps> = ({
         <nav className="mt-2.5 space-y-1" aria-label="Workspace navigation">
           {WORKSPACE_LINKS.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.to;
+            const targetPath =
+              item.to === '/analysis'
+                ? analysisPath
+                : item.to === '/brief'
+                ? briefPath
+                : item.to;
+            const isActive =
+              item.to === '/analysis'
+                ? isAnalysisRoute
+                : item.to === '/brief'
+                ? isBriefRoute
+                : location.pathname === item.to;
             const hasAnalysisDot =
               (item.to === '/analysis' || item.to === '/brief') && Boolean(analysis);
 
             return (
               <Link
                 key={item.to}
-                to={item.to}
+                to={targetPath}
                 onClick={onNavigate}
                 className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
                   isActive
@@ -148,6 +187,38 @@ export const AppShell: React.FC<AppShellProps> = ({
             );
           })}
         </nav>
+
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
+            Workspace
+          </p>
+          <Link
+            to="/history"
+            onClick={onNavigate}
+            className={`mt-2.5 flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+              isHistoryRoute
+                ? 'bg-[#DC2626] text-white shadow-[0_6px_16px_-8px_rgba(220,38,38,0.8)]'
+                : 'text-[#D4D4D4] hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <History
+                className={`h-4 w-4 shrink-0 ${
+                  isHistoryRoute ? 'text-white' : 'text-[#A3A3A3]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Saved Projects</span>
+            </span>
+            <span
+              className={`text-[10px] font-semibold tabular-nums ${
+                isHistoryRoute ? 'text-white/80' : 'text-[#737373]'
+              }`}
+            >
+              {savedBriefs.length}
+            </span>
+          </Link>
+        </div>
 
         <div className="mt-6 border-t border-white/10 pt-5">
           <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
@@ -252,10 +323,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             {/* Central Workflow Indicator (PDF Page 8) */}
             <nav aria-label="Workflow steps" className="hidden xl:flex items-center gap-1.5 text-[11px] font-semibold">
               {[
-                { label: 'Input', active: location.pathname === '/new-brief', done: location.pathname !== '/new-brief' || Boolean(analysis) },
+                { label: 'Input', active: isInputRoute, done: !isInputRoute || Boolean(analysis) },
                 { label: 'Analyse', active: false, done: Boolean(analysis) },
-                { label: 'Clarify', active: location.pathname === '/analysis', done: location.pathname === '/brief' },
-                { label: 'Generate Brief', active: location.pathname === '/brief', done: false },
+                { label: 'Clarify', active: isAnalysisRoute, done: isBriefRoute },
+                { label: 'Generate Brief', active: isBriefRoute, done: false },
               ].map((step, idx, list) => (
                 <React.Fragment key={step.label}>
                   <span
@@ -278,8 +349,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             </nav>
 
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#525252]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
-              Local workspace
+              <span className={`h-1.5 w-1.5 rounded-full ${statusChip.dotClass}`} aria-hidden="true" />
+              {statusChip.label}
             </span>
           </div>
         </header>

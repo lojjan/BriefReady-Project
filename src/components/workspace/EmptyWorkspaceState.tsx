@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, FileInput, Sparkles } from 'lucide-react';
+import { ArrowRight, FileInput, History, Sparkles } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { useApp } from '../../context/AppContext';
@@ -33,14 +33,18 @@ export const EmptyWorkspaceState: React.FC<EmptyWorkspaceStateProps> = ({
         {title}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-[#525252]">{description}</p>
-      <div className="mt-6 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+      <div className="mt-6 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Button variant="primary" onClick={() => navigate('/new-brief')}>
           Go to Request Input
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
-        <Button variant="secondary" onClick={handleLoadSample}>
+        <Button variant="secondary" onClick={() => navigate('/history')}>
+          <History className="h-4 w-4" aria-hidden="true" />
+          Saved Projects
+        </Button>
+        <Button variant="ghost" onClick={handleLoadSample}>
           <Sparkles className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
-          Load Sample Analysis
+          Load Sample Preview
         </Button>
       </div>
     </Card>

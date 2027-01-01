@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckSquare,
   ClipboardCopy,
   Copy,
   FilePlus2,
+  History,
+  Loader2,
   Pencil,
   Plus,
   Trash2,
@@ -19,6 +22,7 @@ import { Input, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { OriginalRequestBanner } from '../components/workspace/OriginalRequestBanner';
 import { EmptyWorkspaceState } from '../components/workspace/EmptyWorkspaceState';
+import { SaveStatusIndicator } from '../components/workspace/SaveStatusIndicator';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -30,8 +34,25 @@ import type { ChecklistItem } from '../types/brief';
 
 export const GeneratedBriefPage: React.FC = () => {
   const navigate = useNavigate();
-  const { analysis, updateBrief, startNewBriefFlow } = useApp();
+  const { id } = useParams<{ id?: string }>();
+  const {
+    analysis,
+    activeBriefId,
+    activeBriefUpdatedAt,
+    saveStatus,
+    saveError,
+    hasUnsavedChanges,
+    openSavedBrief,
+    flushBriefSave,
+    saveCurrentAnalysis,
+    deleteSavedBrief,
+    updateBrief,
+    startNewBriefFlow,
+  } = useApp();
   const { showToast } = useToast();
+
+  const [loadingBrief, setLoadingBrief] = useState(Boolean(id && id !== activeBriefId));
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [editingOverview, setEditingOverview] = useState(false);
   const [showOptionalAudience, setShowOptionalAudience] = useState(false);
@@ -45,6 +66,125 @@ export const GeneratedBriefPage: React.FC = () => {
   const [copiedBrief, setCopiedBrief] = useState(false);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
   const [confirmNewOpen, setConfirmNewOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) {
+      setLoadingBrief(false);
+      setLoadError(null);
+      return;
+    }
+
+    if (activeBriefId === id && analysis) {
+      setLoadingBrief(false);
+      setLoadError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingBrief(true);
+    setLoadError(null);
+
+    openSavedBrief(id).then((res) => {
+      if (cancelled) return;
+      if (!res.ok) {
+        if (res.error !== 'Superseded by newer request.') {
+          setLoadError(res.error || 'Could not load this saved project brief.');
+        }
+      }
+      setLoadingBrief(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, activeBriefId, analysis, openSavedBrief]);
+
+  const handleSaveNow = async () => {
+    const res = await flushBriefSave();
+    if (res.ok) {
+      showToast('Project brief saved.', 'success');
+    } else if (res.error) {
+      showToast(res.error, 'error');
+    }
+  };
+
+  const handleRetryInitialSave = async () => {
+    const res = await saveCurrentAnalysis();
+    if (res.ok && res.id) {
+      showToast('Project brief saved to your workspace.', 'success');
+      navigate(`/brief/${res.id}`, { replace: true });
+    } else if (res.error) {
+      showToast(res.error, 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!activeBriefId || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+
+    const res = await deleteSavedBrief(activeBriefId);
+    setIsDeleting(false);
+
+    if (!res.ok) {
+      setDeleteError(res.error || 'Could not delete this project brief.');
+      return;
+    }
+
+    setConfirmDeleteOpen(false);
+    showToast('Project brief deleted.', 'info');
+    navigate('/history');
+  };
+
+  if (loadingBrief) {
+    return (
+      <AppShell
+        pageTitle="Generated Project Brief"
+        pageSubtitle="Loading saved brief from your workspace"
+      >
+        <Card className="mx-auto max-w-xl p-10 text-center">
+          <Loader2
+            className="mx-auto h-6 w-6 animate-spin text-[#DC2626]"
+            aria-hidden="true"
+          />
+          <p className="mt-3 text-sm font-medium text-[#525252]">
+            Loading saved project brief…
+          </p>
+        </Card>
+      </AppShell>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <AppShell
+        pageTitle="Generated Project Brief"
+        pageSubtitle="Could not open saved brief"
+      >
+        <Card className="mx-auto max-w-xl p-8 text-center border-[#FECACA]">
+          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]">
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <h2 className="mt-4 text-xl font-bold text-[#0A0A0A]">
+            Saved project brief unavailable
+          </h2>
+          <p className="mt-2 text-sm text-[#525252]">{loadError}</p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="primary" onClick={() => navigate('/history')}>
+              <History className="h-4 w-4" aria-hidden="true" />
+              Back to Saved Projects
+            </Button>
+            <Button variant="secondary" onClick={() => navigate('/new-brief')}>
+              New Brief
+            </Button>
+          </div>
+        </Card>
+      </AppShell>
+    );
+  }
 
   if (!analysis) {
     return (
@@ -54,13 +194,15 @@ export const GeneratedBriefPage: React.FC = () => {
       >
         <EmptyWorkspaceState
           title="No project brief generated yet"
-          description="Submit and analyse a client request first, or load the sample e-commerce analysis to explore and edit a generated project brief."
+          description="Submit and analyse a client request first, open a project from Saved Projects, or explore a local sample preview."
         />
       </AppShell>
     );
   }
 
   const { brief } = analysis;
+  const analysisTargetPath = activeBriefId ? `/analysis/${activeBriefId}` : '/analysis';
+  const lastSavedAt = activeBriefUpdatedAt || brief.updatedAt;
 
   const patchBrief = (partial: Partial<typeof brief>) => {
     updateBrief({ ...brief, ...partial });
@@ -234,9 +376,9 @@ export const GeneratedBriefPage: React.FC = () => {
             <p className="mt-1 text-sm text-[#525252]">
               Review and edit every field below before copying your brief to send to the
               client.
-              {brief.updatedAt && (
+              {lastSavedAt && activeBriefId && (
                 <span className="ml-2 text-xs text-[#737373]">
-                  · Saved {new Date(brief.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  · Saved {new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
             </p>
@@ -271,6 +413,18 @@ export const GeneratedBriefPage: React.FC = () => {
             </Button>
           </div>
         </div>
+
+        {/* Save Status / Manual Save / Retry */}
+        <SaveStatusIndicator
+          activeBriefId={activeBriefId}
+          isSamplePreview={analysis.isSampleMatch}
+          saveStatus={saveStatus}
+          saveError={saveError}
+          hasUnsavedChanges={hasUnsavedChanges}
+          updatedAt={lastSavedAt}
+          onSaveNow={() => void handleSaveNow()}
+          onRetryInitialSave={() => void handleRetryInitialSave()}
+        />
 
         {/* Preserved Original Request (collapsed by default here) */}
         <OriginalRequestBanner
@@ -748,7 +902,7 @@ export const GeneratedBriefPage: React.FC = () => {
         {/* F. Bottom Action Bar (Exact 4 documented actions) */}
         <div className="flex flex-col gap-3 rounded-2xl border border-[#E5E5E5] bg-white p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button variant="secondary" onClick={() => navigate('/analysis')}>
+            <Button variant="secondary" onClick={() => navigate(analysisTargetPath)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Analysis
             </Button>
@@ -756,6 +910,19 @@ export const GeneratedBriefPage: React.FC = () => {
               <FilePlus2 className="h-4 w-4" aria-hidden="true" />
               Start New Brief
             </Button>
+            {activeBriefId && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirmDeleteOpen(true);
+                }}
+                className="text-[#DC2626] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete Brief
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button variant="secondary" onClick={handleCopyChecklist}>
@@ -791,7 +958,7 @@ export const GeneratedBriefPage: React.FC = () => {
       <Modal
         open={confirmNewOpen}
         title="Start a new project brief?"
-        description="This will clear your current draft and return to Request Input. Copy your brief first if you want to save it."
+        description="This will clear your current draft and return to Request Input. Any saved brief remains available in Saved Projects."
         onClose={() => setConfirmNewOpen(false)}
       >
         <p className="text-sm text-[#525252]">
@@ -804,6 +971,59 @@ export const GeneratedBriefPage: React.FC = () => {
           <Button variant="primary" size="sm" onClick={handleStartNew}>
             Start New Brief
           </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={confirmDeleteOpen}
+        title="Delete saved project brief?"
+        description="This permanently removes this analysis and project brief from your account. This action cannot be undone."
+        onClose={() => {
+          if (isDeleting) return;
+          setConfirmDeleteOpen(false);
+          setDeleteError(null);
+        }}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[#525252]">
+            Project: <strong className="text-[#0A0A0A]">{brief.projectName}</strong>
+          </p>
+          {deleteError && (
+            <p className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+              {deleteError}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => {
+                setConfirmDeleteOpen(false);
+                setDeleteError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Deleting…
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete Brief
+                </>
+              )}
+            </Button>
+          </div>
         </div>
       </Modal>
     </AppShell>

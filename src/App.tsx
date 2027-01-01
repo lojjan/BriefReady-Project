@@ -9,6 +9,7 @@ import { SignUpPage } from './pages/SignUpPage';
 import { RequestInputPage } from './pages/RequestInputPage';
 import { AnalysisDashboardPage } from './pages/AnalysisDashboardPage';
 import { GeneratedBriefPage } from './pages/GeneratedBriefPage';
+import { SavedBriefsPage } from './pages/SavedBriefsPage';
 
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -61,10 +62,34 @@ export const App: React.FC = () => {
               }
             />
             <Route
+              path="/analysis/:id"
+              element={
+                <ProtectedRoute>
+                  <AnalysisDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/brief"
               element={
                 <ProtectedRoute>
                   <GeneratedBriefPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/brief/:id"
+              element={
+                <ProtectedRoute>
+                  <GeneratedBriefPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/history"
+              element={
+                <ProtectedRoute>
+                  <SavedBriefsPage />
                 </ProtectedRoute>
               }
             />

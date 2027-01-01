@@ -66,7 +66,7 @@ export async function apiRequest<T>(
     return {
       ok: false,
       status: 0,
-      error: 'Unable to reach the authentication server. Please verify the backend is running and try again.',
+      error: 'Unable to reach the server. Please verify the backend is running and try again.',
     };
   }
 }

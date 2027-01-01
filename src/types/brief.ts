@@ -119,3 +119,37 @@ export interface SampleRequestOption {
   projectName: string;
   text: string;
 }
+
+export interface SavedAnalysisCounts {
+  confirmed: number;
+  unclear: number;
+  missing: number;
+  risks: number;
+  questions: number;
+}
+
+export interface SavedAnalysisSummary {
+  id: string;
+  projectName: string;
+  analysisDate: string;
+  counts: SavedAnalysisCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedAnalysis {
+  id: string;
+  projectName: string;
+  originalRequest: string;
+  analysis: AnalysisResult;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateBriefPayload {
+  projectName?: string;
+  brief?: Omit<ProjectBriefData, 'updatedAt'>;
+  questions?: ClarificationQuestion[];
+}
+
+export type BriefSaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error';
