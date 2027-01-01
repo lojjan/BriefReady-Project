@@ -19,9 +19,10 @@ import { useToast } from '../context/ToastContext';
 import {
   EXAMPLE_CLIENT_REQUEST,
   EXAMPLE_PROJECT_NAME,
+  SAMPLE_REQUESTS,
   runLocalAnalysisWithStages,
 } from '../lib/requestAnalyzer';
-import type { AnalysisStageInfo } from '../types/brief';
+import type { AnalysisStageInfo, SampleRequestOption } from '../types/brief';
 
 export const RequestInputPage: React.FC = () => {
   const navigate = useNavigate();
@@ -41,13 +42,16 @@ export const RequestInputPage: React.FC = () => {
   const [stages, setStages] = useState<AnalysisStageInfo[]>([]);
   const progressRef = useRef<HTMLDivElement | null>(null);
 
-  const handleLoadExample = () => {
-    setDraftProjectName(EXAMPLE_PROJECT_NAME);
-    setDraftRequestText(EXAMPLE_CLIENT_REQUEST);
+  const handleLoadExample = (sample?: SampleRequestOption) => {
+    setDraftProjectName(sample ? sample.projectName : EXAMPLE_PROJECT_NAME);
+    setDraftRequestText(sample ? sample.text : EXAMPLE_CLIENT_REQUEST);
     setError(undefined);
     setIsComplete(false);
     setStages([]);
-    showToast('Sample client request loaded.', 'info');
+    showToast(
+      sample ? `Loaded "${sample.label}" (${sample.channel}) sample.` : 'Sample client request loaded.',
+      'info'
+    );
   };
 
   const handleClear = () => {
@@ -95,6 +99,9 @@ export const RequestInputPage: React.FC = () => {
     }
   };
 
+  const wordCount = draftRequestText.trim()
+    ? draftRequestText.trim().split(/\s+/).length
+    : 0;
   const completedCount = stages.filter((s) => s.status === 'Completed').length;
   const totalCount = stages.length || 7;
   const progressPercent = stages.length > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -160,9 +167,24 @@ export const RequestInputPage: React.FC = () => {
                 if (error) setError(undefined);
               }}
               error={error}
-              hint={`${draftRequestText.trim().length} characters · No external email or messaging integration required.`}
+              hint={`${wordCount} ${wordCount === 1 ? 'word' : 'words'} · ${draftRequestText.trim().length} characters · No external email or messaging integration required.`}
               disabled={isProcessing}
             />
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <span className="text-xs font-medium text-[#737373]">Quick samples:</span>
+              {SAMPLE_REQUESTS.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => handleLoadExample(sample)}
+                  className="rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-xs font-medium text-[#404040] transition-colors hover:border-[#D4D4D4] hover:bg-white hover:text-[#0A0A0A] disabled:opacity-50 cursor-pointer"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
 
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -170,7 +192,7 @@ export const RequestInputPage: React.FC = () => {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={handleLoadExample}
+                  onClick={() => handleLoadExample()}
                   disabled={isProcessing}
                 >
                   <Sparkles className="h-3.5 w-3.5 text-[#DC2626]" aria-hidden="true" />

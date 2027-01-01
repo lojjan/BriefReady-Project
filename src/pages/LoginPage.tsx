@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
@@ -15,13 +15,20 @@ interface LoginErrors {
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginDemo } = useApp();
+  const location = useLocation();
+  const { loginAccount } = useApp();
   const { showToast } = useToast();
+
+  const destination =
+    typeof (location.state as { from?: unknown } | null)?.from === 'string'
+      ? (location.state as { from: string }).from
+      : '/new-brief';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<LoginErrors>({});
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -30,6 +37,7 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setFormError('');
     const next: LoginErrors = {};
     if (!email.trim()) {
       next.email = 'Please enter your email address.';
@@ -38,8 +46,8 @@ export const LoginPage: React.FC = () => {
     }
     if (!password.trim()) {
       next.password = 'Please enter your password.';
-    } else if (password.length < 6) {
-      next.password = 'Password must be at least 6 characters.';
+    } else if (password.length < 8) {
+      next.password = 'Password must be at least 8 characters.';
     }
 
     setErrors(next);
@@ -47,10 +55,16 @@ export const LoginPage: React.FC = () => {
 
     setSubmitting(true);
     window.setTimeout(() => {
-      loginDemo('', email);
-      showToast('Signed in to BriefReady (frontend demo).', 'success');
-      navigate('/new-brief');
-    }, 260);
+      const result = loginAccount(email, password);
+      setSubmitting(false);
+      if (!result.ok) {
+        setFormError(result.error || 'Unable to log in. Please try again.');
+        showToast(result.error || 'Login failed.', 'error');
+        return;
+      }
+      showToast('Signed in to BriefReady.', 'success');
+      navigate(destination, { replace: true });
+    }, 220);
   };
 
   const handleResetSubmit = (e: React.FormEvent) => {
@@ -65,6 +79,15 @@ export const LoginPage: React.FC = () => {
       subtitle="Log in to open your BriefReady workspace and start analysing client requests."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {formError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-3 text-xs font-medium text-[#991B1B]"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
         <Input
           id="login-email"
           label="Email address"
@@ -124,6 +147,7 @@ export const LoginPage: React.FC = () => {
               onClick={() => setShowPassword((prev) => !prev)}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#737373] hover:text-[#0A0A0A] cursor-pointer"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -152,8 +176,8 @@ export const LoginPage: React.FC = () => {
       </form>
 
       <div className="mt-5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-4 py-3 text-xs leading-relaxed text-[#525252]">
-        Frontend demo mode: any valid email and 6+ character password will open the
-        workspace locally. No authentication provider is connected yet.
+        Local frontend session: create an account on the Sign Up page first. Accounts are
+        stored in browser local storage until the backend is connected.
       </div>
 
       <p className="mt-6 text-center text-sm text-[#525252]">

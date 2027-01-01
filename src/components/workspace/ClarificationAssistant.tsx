@@ -16,7 +16,10 @@ import {
   copyTextToClipboard,
   formatClarificationMessage,
 } from '../../lib/briefFormatters';
+import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
+
+const TOPICS = ['Scope', 'Design', 'Timeline', 'Payments', 'Users', 'Audience', 'Content', 'Delivery', 'Technical'];
 
 interface ClarificationAssistantProps {
   projectName: string;
@@ -41,10 +44,12 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
   questions,
   onChange,
 }) => {
+  const { user } = useApp();
   const { showToast } = useToast();
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+  const [editTopic, setEditTopic] = useState('Scope');
   const [editPriority, setEditPriority] = useState<QuestionPriority>('High');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
@@ -70,14 +75,16 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
     () =>
       formatClarificationMessage(
         projectName,
-        [...questions].sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority])
+        [...questions].sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]),
+        user?.name
       ),
-    [projectName, questions]
+    [projectName, questions, user?.name]
   );
 
   const startEdit = (item: ClarificationQuestion) => {
     setEditingId(item.id);
     setEditText(item.question);
+    setEditTopic(item.topic);
     setEditPriority(item.priority);
   };
 
@@ -86,7 +93,7 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
     onChange(
       questions.map((q) =>
         q.id === editingId
-          ? { ...q, question: editText.trim(), priority: editPriority }
+          ? { ...q, question: editText.trim(), topic: editTopic, priority: editPriority }
           : q
       )
     );
@@ -163,6 +170,10 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {topics.map((topic) => {
           const active = selectedTopic === topic;
+          const count =
+            topic === 'All'
+              ? questions.length
+              : questions.filter((q) => q.topic === topic).length;
           return (
             <button
               key={topic}
@@ -174,7 +185,7 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
                   : 'border-[#E5E5E5] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#0A0A0A]'
               }`}
             >
-              {topic}
+              {topic} ({count})
             </button>
           );
         })}
@@ -204,7 +215,25 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
                       aria-label="Edit clarification question"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor={`topic-${item.id}`}
+                          className="text-xs font-medium text-[#525252]"
+                        >
+                          Topic:
+                        </label>
+                        <select
+                          id={`topic-${item.id}`}
+                          value={editTopic}
+                          onChange={(e) => setEditTopic(e.target.value)}
+                          className="rounded-lg border border-[#E5E5E5] bg-white px-2.5 py-1 text-xs font-medium text-[#0A0A0A] focus:border-[#DC2626] focus:outline-none"
+                        >
+                          {TOPICS.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
                         <label
                           htmlFor={`prio-${item.id}`}
                           className="text-xs font-medium text-[#525252]"
@@ -254,6 +283,9 @@ export const ClarificationAssistant: React.FC<ClarificationAssistantProps> = ({
                       <p className="mt-2 text-sm font-medium leading-relaxed text-[#0A0A0A]">
                         {item.question}
                       </p>
+                      {item.sourceRef && (
+                        <p className="mt-1 text-xs text-[#737373]">{item.sourceRef}</p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">

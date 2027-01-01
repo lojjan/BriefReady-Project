@@ -6,7 +6,8 @@ import type {
 
 export function formatClarificationMessage(
   projectName: string,
-  questions: ClarificationQuestion[]
+  questions: ClarificationQuestion[],
+  senderName?: string
 ): string {
   const header = projectName.trim()
     ? `Hi, thanks for sharing your request for "${projectName.trim()}". Before I finalise the project brief, could you clarify a few details?`
@@ -14,23 +15,39 @@ export function formatClarificationMessage(
 
   const lines = questions.map((q, index) => `${index + 1}. [${q.topic}] ${q.question}`);
 
-  return [
-    header,
-    '',
-    ...lines,
+  const closing = [
     '',
     'Once these are confirmed, I will update the project brief and deliverables checklist accordingly.',
-  ].join('\n');
+  ];
+
+  if (senderName?.trim()) {
+    closing.push('', 'Best regards,', senderName.trim());
+  }
+
+  return [header, '', ...lines, ...closing].join('\n');
 }
 
 export function formatChecklistText(items: ChecklistItem[]): string {
-  return items
-    .map((item) => {
-      const box = item.checked ? '[x]' : '[ ]';
-      const tag = item.type === 'confirmed' ? '(Confirmed)' : '(Follow-up)';
-      return `- ${box} ${item.label} ${tag}`;
-    })
-    .join('\n');
+  const confirmed = items.filter((i) => i.type === 'confirmed');
+  const followUp = items.filter((i) => i.type === 'follow-up');
+  const lines: string[] = [];
+
+  if (confirmed.length > 0) {
+    lines.push('Confirmed Deliverables:');
+    confirmed.forEach((item) => {
+      lines.push(`- [${item.checked ? 'x' : ' '}] ${item.label}`);
+    });
+  }
+
+  if (followUp.length > 0) {
+    if (lines.length > 0) lines.push('');
+    lines.push('Unresolved Follow-up Items:');
+    followUp.forEach((item) => {
+      lines.push(`- [${item.checked ? 'x' : ' '}] ${item.label} (To be confirmed)`);
+    });
+  }
+
+  return lines.join('\n');
 }
 
 export function formatFullBriefText(brief: ProjectBriefData): string {
@@ -46,12 +63,15 @@ export function formatFullBriefText(brief: ProjectBriefData): string {
     sections.push(`Target Audience: ${brief.targetAudience.trim()}`);
   }
   if (brief.constraints.trim()) {
-    sections.push(`Constraints: ${brief.constraints.trim()}`);
+    sections.push(`Constraints: ${brief.constraints.trim().replace(/\n/g, '; ')}`);
   }
 
   sections.push('', '## Confirmed Deliverables');
   if (brief.confirmedDeliverables.length > 0) {
-    brief.confirmedDeliverables.forEach((item) => sections.push(`- ${item}`));
+    brief.confirmedDeliverables.forEach((item) => {
+      const source = brief.deliverableSources?.[item];
+      sections.push(source ? `- ${item} (Source: "${source}")` : `- ${item}`);
+    });
   } else {
     sections.push('- None listed yet');
   }

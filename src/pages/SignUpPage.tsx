@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
@@ -16,7 +16,7 @@ interface SignUpErrors {
 
 export const SignUpPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginDemo } = useApp();
+  const { signupAccount } = useApp();
   const { showToast } = useToast();
 
   const [fullName, setFullName] = useState('');
@@ -25,14 +25,18 @@ export const SignUpPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<SignUpErrors>({});
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setFormError('');
     const next: SignUpErrors = {};
 
     if (!fullName.trim()) {
       next.fullName = 'Please enter your full name.';
+    } else if (fullName.trim().length < 2) {
+      next.fullName = 'Full name must be at least 2 characters.';
     }
     if (!email.trim()) {
       next.email = 'Please enter your email address.';
@@ -41,8 +45,8 @@ export const SignUpPage: React.FC = () => {
     }
     if (!password) {
       next.password = 'Please create a password.';
-    } else if (password.length < 6) {
-      next.password = 'Password must be at least 6 characters.';
+    } else if (password.length < 8) {
+      next.password = 'Password must be at least 8 characters.';
     }
     if (!confirmPassword) {
       next.confirmPassword = 'Please confirm your password.';
@@ -55,10 +59,16 @@ export const SignUpPage: React.FC = () => {
 
     setSubmitting(true);
     window.setTimeout(() => {
-      loginDemo(fullName, email);
-      showToast('Account created locally (frontend demo).', 'success');
-      navigate('/new-brief');
-    }, 280);
+      const result = signupAccount(fullName, email, password);
+      setSubmitting(false);
+      if (!result.ok) {
+        setFormError(result.error || 'Could not create account.');
+        showToast(result.error || 'Registration failed.', 'error');
+        return;
+      }
+      showToast('Account created. Welcome to BriefReady!', 'success');
+      navigate('/new-brief', { replace: true });
+    }, 240);
   };
 
   return (
@@ -67,6 +77,15 @@ export const SignUpPage: React.FC = () => {
       subtitle="Set up your freelancer workspace to analyse requests and build structured briefs."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {formError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-3 text-xs font-medium text-[#991B1B]"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
         <Input
           id="signup-name"
           label="Full name"
@@ -107,7 +126,7 @@ export const SignUpPage: React.FC = () => {
               id="signup-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
@@ -127,6 +146,7 @@ export const SignUpPage: React.FC = () => {
               onClick={() => setShowPassword((prev) => !prev)}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#737373] hover:text-[#0A0A0A] cursor-pointer"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />

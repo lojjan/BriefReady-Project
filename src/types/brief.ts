@@ -15,12 +15,14 @@ export interface ConfirmedRequirement {
   id: string;
   requirement: string;
   category: RequirementCategory;
+  /** Exact verbatim substring extracted from the client's original request. */
   sourcePhrase: string;
 }
 
 export interface UnclearRequirement {
   id: string;
   item: string;
+  /** Exact verbatim substring extracted from the client's original request. */
   originalPhrase: string;
   reason: string;
 }
@@ -43,6 +45,7 @@ export interface ClarificationQuestion {
   topic: string;
   priority: QuestionPriority;
   question: string;
+  sourceRef?: string;
 }
 
 export interface UnresolvedField {
@@ -65,8 +68,11 @@ export interface ProjectBriefData {
   targetAudience: string; // Only rendered when non-empty
   constraints: string; // Only rendered when non-empty
   confirmedDeliverables: string[];
+  /** Optional map linking deliverable label -> exact verbatim sourcePhrase quote. */
+  deliverableSources?: Record<string, string>;
   unresolvedFields: UnresolvedField[];
   checklist: ChecklistItem[];
+  updatedAt?: string;
 }
 
 export interface AnalysisResult {
@@ -95,4 +101,19 @@ export interface UserSession {
   email: string;
   roleLabel: string;
   signedInAt: string;
+}
+
+export interface StoredUserAccount {
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface SampleRequestOption {
+  id: string;
+  label: string;
+  channel: string;
+  projectName: string;
+  text: string;
 }

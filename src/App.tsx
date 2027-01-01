@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
+import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { SignUpPage } from './pages/SignUpPage';
@@ -42,9 +43,31 @@ export const App: React.FC = () => {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignUpPage />} />
-            <Route path="/new-brief" element={<RequestInputPage />} />
-            <Route path="/analysis" element={<AnalysisDashboardPage />} />
-            <Route path="/brief" element={<GeneratedBriefPage />} />
+            <Route path="/input" element={<Navigate to="/new-brief" replace />} />
+            <Route
+              path="/new-brief"
+              element={
+                <ProtectedRoute>
+                  <RequestInputPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/analysis"
+              element={
+                <ProtectedRoute>
+                  <AnalysisDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/brief"
+              element={
+                <ProtectedRoute>
+                  <GeneratedBriefPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="*" element={<LandingPage />} />
           </Routes>
         </BrowserRouter>

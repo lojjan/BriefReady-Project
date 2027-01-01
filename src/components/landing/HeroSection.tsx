@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight } from 'lucide-react';
 import { Container } from '../ui/Container';
 import { buttonClasses } from '../ui/Button';
+import { useApp } from '../../context/AppContext';
 import { DashboardPreview } from './DashboardPreview';
 
 export const HeroSection: React.FC = () => {
+  const { user } = useApp();
   const handleLearnMore = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     const target = document.getElementById('how-it-works');
@@ -49,7 +51,7 @@ export const HeroSection: React.FC = () => {
 
           <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-3.5">
             <Link
-              to="/new-brief"
+              to={user ? '/new-brief' : '/signup'}
               className={buttonClasses({ variant: 'primary', size: 'lg' })}
             >
               Get Started

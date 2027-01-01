@@ -3,13 +3,19 @@ import type {
   AnalysisResult,
   ClarificationQuestion,
   ProjectBriefData,
+  StoredUserAccount,
   UserSession,
 } from '../types/brief';
 import { buildPdfSampleAnalysis } from '../lib/requestAnalyzer';
 
 const STORAGE_KEY_USER = 'briefready_demo_user_v1';
-const STORAGE_KEY_PROFILES = 'briefready_demo_profiles_v1';
+const STORAGE_KEY_ACCOUNTS = 'briefready_demo_accounts_v1';
 const STORAGE_KEY_ANALYSIS = 'briefready_demo_analysis_v1';
+
+export interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+}
 
 interface AppContextValue {
   user: UserSession | null;
@@ -18,7 +24,8 @@ interface AppContextValue {
   analysis: AnalysisResult | null;
   setDraftProjectName: (value: string) => void;
   setDraftRequestText: (value: string) => void;
-  loginDemo: (name: string, email: string) => void;
+  signupAccount: (name: string, email: string, password: string) => AuthActionResult;
+  loginAccount: (email: string, password: string) => AuthActionResult;
   logoutDemo: () => void;
   saveAnalysis: (result: AnalysisResult) => void;
   loadSampleAnalysis: () => AnalysisResult;
@@ -36,6 +43,14 @@ function readStorage<T>(key: string): T | null {
   } catch {
     return null;
   }
+}
+
+function hashLocalPassword(password: string): string {
+  let hash = 5381;
+  for (let i = 0; i < password.length; i += 1) {
+    hash = (hash * 33) ^ password.charCodeAt(i);
+  }
+  return `br_${(hash >>> 0).toString(16)}`;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -76,35 +91,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [analysis]);
 
-  const loginDemo = useCallback((name: string, email: string) => {
-    const cleanEmail = email.trim().toLowerCase();
-    const profiles = readStorage<Record<string, string>>(STORAGE_KEY_PROFILES) ?? {};
-    const savedName = profiles[cleanEmail];
+  const signupAccount = useCallback(
+    (name: string, email: string, password: string): AuthActionResult => {
+      const cleanName = name.trim();
+      const cleanEmail = email.trim().toLowerCase();
 
-    const derivedName =
-      name.trim() ||
-      savedName ||
-      email
-        .split('@')[0]
-        .replace(/[._-]+/g, ' ')
-        .replace(/\b\w/g, (char) => char.toUpperCase()) ||
-      'Freelancer';
+      if (cleanName.length < 2) {
+        return { ok: false, error: 'Please enter your full name.' };
+      }
 
-    if (name.trim()) {
-      profiles[cleanEmail] = name.trim();
+      const accounts = readStorage<StoredUserAccount[]>(STORAGE_KEY_ACCOUNTS) ?? [];
+      if (accounts.some((acc) => acc.email === cleanEmail)) {
+        return {
+          ok: false,
+          error: 'An account with this email already exists. Please log in instead.',
+        };
+      }
+
+      const newAccount: StoredUserAccount = {
+        name: cleanName,
+        email: cleanEmail,
+        passwordHash: hashLocalPassword(password),
+        createdAt: new Date().toISOString(),
+      };
+
       try {
-        window.localStorage.setItem(STORAGE_KEY_PROFILES, JSON.stringify(profiles));
+        window.localStorage.setItem(
+          STORAGE_KEY_ACCOUNTS,
+          JSON.stringify([...accounts, newAccount])
+        );
       } catch {
         // Ignore storage errors
       }
+
+      setUser({
+        name: cleanName,
+        email: cleanEmail,
+        roleLabel: 'Freelancer · Local Session',
+        signedInAt: new Date().toISOString(),
+      });
+
+      return { ok: true };
+    },
+    []
+  );
+
+  const loginAccount = useCallback((email: string, password: string): AuthActionResult => {
+    const cleanEmail = email.trim().toLowerCase();
+    const accounts = readStorage<StoredUserAccount[]>(STORAGE_KEY_ACCOUNTS) ?? [];
+    const matched = accounts.find((acc) => acc.email === cleanEmail);
+
+    if (!matched) {
+      return {
+        ok: false,
+        error: 'No account found for that email address. Create an account first to get started.',
+      };
+    }
+
+    if (matched.passwordHash !== hashLocalPassword(password)) {
+      return {
+        ok: false,
+        error: 'Incorrect password. Please try again or use Forgot password.',
+      };
     }
 
     setUser({
-      name: derivedName,
-      email: email.trim(),
-      roleLabel: 'Freelancer · Demo Session',
+      name: matched.name,
+      email: matched.email,
+      roleLabel: 'Freelancer · Local Session',
       signedInAt: new Date().toISOString(),
     });
+
+    return { ok: true };
   }, []);
 
   const logoutDemo = useCallback(() => {
@@ -130,8 +188,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const updateBrief = useCallback((brief: ProjectBriefData) => {
+    const stamped: ProjectBriefData = {
+      ...brief,
+      updatedAt: new Date().toISOString(),
+    };
     setAnalysis((prev) =>
-      prev ? { ...prev, projectName: brief.projectName || prev.projectName, brief } : prev
+      prev ? { ...prev, projectName: stamped.projectName || prev.projectName, brief: stamped } : prev
     );
   }, []);
 
@@ -150,7 +212,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         analysis,
         setDraftProjectName,
         setDraftRequestText,
-        loginDemo,
+        signupAccount,
+        loginAccount,
         logoutDemo,
         saveAnalysis,
         loadSampleAnalysis,

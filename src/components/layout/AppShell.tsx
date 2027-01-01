@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Check,
+  ChevronRight,
   FileInput,
   FileText,
   LayoutDashboard,
@@ -242,10 +244,38 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
+            {/* Central Workflow Indicator (PDF Page 8) */}
+            <nav aria-label="Workflow steps" className="hidden xl:flex items-center gap-1.5 text-[11px] font-semibold">
+              {[
+                { label: 'Input', active: location.pathname === '/new-brief', done: location.pathname !== '/new-brief' || Boolean(analysis) },
+                { label: 'Analyse', active: false, done: Boolean(analysis) },
+                { label: 'Clarify', active: location.pathname === '/analysis', done: location.pathname === '/brief' },
+                { label: 'Generate Brief', active: location.pathname === '/brief', done: false },
+              ].map((step, idx, list) => (
+                <React.Fragment key={step.label}>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ${
+                      step.active
+                        ? 'bg-[#DC2626] text-white'
+                        : step.done
+                        ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+                        : 'bg-[#F5F5F5] text-[#737373]'
+                    }`}
+                  >
+                    {step.done && !step.active && <Check className="h-3 w-3" aria-hidden="true" />}
+                    {step.label}
+                  </span>
+                  {idx < list.length - 1 && (
+                    <ChevronRight className="h-3 w-3 text-[#D4D4D4]" aria-hidden="true" />
+                  )}
+                </React.Fragment>
+              ))}
+            </nav>
+
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#525252]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
-              Frontend demo · Local only
+              Local workspace
             </span>
           </div>
         </header>

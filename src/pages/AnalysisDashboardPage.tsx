@@ -147,32 +147,41 @@ export const AnalysisDashboardPage: React.FC = () => {
             </Badge>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[#FAFAFA] border-b border-[#ECECEC] text-xs uppercase tracking-[0.06em] text-[#525252]">
-                <tr>
-                  <th className="px-5 py-3 font-semibold sm:px-6">Requirement</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-5 py-3 font-semibold sm:px-6">Source Phrase</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F0F0F0] bg-white">
-                {analysis.confirmed.map((item) => (
-                  <tr key={item.id}>
-                    <td className="px-5 py-3.5 font-semibold text-[#0A0A0A] sm:px-6">
-                      {item.requirement}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant="neutral">{item.category}</Badge>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs sm:text-[13px] text-[#525252] sm:px-6">
-                      {item.sourcePhrase}
-                    </td>
+          {analysis.confirmed.length === 0 ? (
+            <p className="px-6 py-5 text-sm text-[#525252]">
+              No explicit deliverables or features matched our evidence-based rules. Review
+              the preserved original request above and use the Clarification Assistant below.
+            </p>
+          ) : (
+            <div className="br-table-wrap">
+              <table className="br-data-table text-left text-sm">
+                <thead className="bg-[#FAFAFA] border-b border-[#ECECEC] text-xs uppercase tracking-[0.06em] text-[#525252]">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold sm:px-6">Requirement</th>
+                    <th className="px-4 py-3 font-semibold">Category</th>
+                    <th className="px-5 py-3 font-semibold sm:px-6">Source Phrase</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#F0F0F0] bg-white">
+                  {analysis.confirmed.map((item) => (
+                    <tr key={item.id}>
+                      <td data-label="Requirement" className="px-5 py-3.5 font-semibold text-[#0A0A0A] sm:px-6">
+                        {item.requirement}
+                      </td>
+                      <td data-label="Category" className="px-4 py-3.5">
+                        <Badge variant="neutral">{item.category}</Badge>
+                      </td>
+                      <td data-label="Source Phrase" className="px-5 py-3.5 text-xs sm:text-[13px] text-[#15803D] sm:px-6">
+                        <q className="rounded bg-[#F0FDF4] px-2 py-0.5 border border-[#BBF7D0]/80">
+                          {item.sourcePhrase}
+                        </q>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
 
         {/* C. Unclear Requirements */}
@@ -203,8 +212,8 @@ export const AnalysisDashboardPage: React.FC = () => {
               above before committing to scope.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <div className="br-table-wrap">
+              <table className="br-data-table text-left text-sm">
                 <thead className="bg-[#FAFAFA] border-b border-[#ECECEC] text-xs uppercase tracking-[0.06em] text-[#525252]">
                   <tr>
                     <th className="px-5 py-3 font-semibold sm:px-6">Unclear Item</th>
@@ -215,13 +224,15 @@ export const AnalysisDashboardPage: React.FC = () => {
                 <tbody className="divide-y divide-[#F0F0F0] bg-white">
                   {analysis.unclear.map((item) => (
                     <tr key={item.id}>
-                      <td className="px-5 py-3.5 font-semibold text-[#0A0A0A] sm:px-6">
+                      <td data-label="Unclear Item" className="px-5 py-3.5 font-semibold text-[#0A0A0A] sm:px-6">
                         {item.item}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <Badge variant="unclear">{item.originalPhrase}</Badge>
+                      <td data-label="Original Phrase" className="px-4 py-3.5">
+                        <Badge variant="unclear">
+                          <q>{item.originalPhrase}</q>
+                        </Badge>
                       </td>
-                      <td className="px-5 py-3.5 text-xs sm:text-[13px] text-[#525252] sm:px-6">
+                      <td data-label="Why Unclear" className="px-5 py-3.5 text-xs sm:text-[13px] text-[#525252] sm:px-6">
                         {item.reason}
                       </td>
                     </tr>

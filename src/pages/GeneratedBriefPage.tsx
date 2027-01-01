@@ -16,6 +16,7 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
+import { Modal } from '../components/ui/Modal';
 import { OriginalRequestBanner } from '../components/workspace/OriginalRequestBanner';
 import { EmptyWorkspaceState } from '../components/workspace/EmptyWorkspaceState';
 import { useApp } from '../context/AppContext';
@@ -43,6 +44,7 @@ export const GeneratedBriefPage: React.FC = () => {
 
   const [copiedBrief, setCopiedBrief] = useState(false);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
+  const [confirmNewOpen, setConfirmNewOpen] = useState(false);
 
   if (!analysis) {
     return (
@@ -204,6 +206,7 @@ export const GeneratedBriefPage: React.FC = () => {
   };
 
   const handleStartNew = () => {
+    setConfirmNewOpen(false);
     startNewBriefFlow();
     showToast('Ready for a new project request.', 'info');
     navigate('/new-brief');
@@ -231,6 +234,11 @@ export const GeneratedBriefPage: React.FC = () => {
             <p className="mt-1 text-sm text-[#525252]">
               Review and edit every field below before copying your brief to send to the
               client.
+              {brief.updatedAt && (
+                <span className="ml-2 text-xs text-[#737373]">
+                  · Saved {new Date(brief.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
             </p>
           </div>
 
@@ -423,25 +431,35 @@ export const GeneratedBriefPage: React.FC = () => {
           </div>
 
           <ul className="mt-4 space-y-2.5">
-            {brief.confirmedDeliverables.map((item, index) => (
-              <li key={index} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={item}
-                  onChange={(e) => handleUpdateDeliverable(index, e.target.value)}
-                  className="flex-1 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2 text-sm font-medium text-[#0A0A0A] focus:border-[#DC2626] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#DC2626]/20"
-                  aria-label={`Confirmed deliverable ${index + 1}`}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveDeliverable(index)}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E5E5] bg-white text-[#737373] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] cursor-pointer"
-                  aria-label="Remove deliverable"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
+            {brief.confirmedDeliverables.map((item, index) => {
+              const source = brief.deliverableSources?.[item];
+              return (
+                <li key={index} className="rounded-xl border border-[#BBF7D0]/80 bg-[#F0FDF4]/35 p-3">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={item}
+                      onChange={(e) => handleUpdateDeliverable(index, e.target.value)}
+                      className="flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[#0A0A0A] hover:border-[#D4D4D4] focus:border-[#DC2626] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#DC2626]/20"
+                      aria-label={`Confirmed deliverable ${index + 1}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDeliverable(index)}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#737373] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] cursor-pointer"
+                      aria-label="Remove deliverable"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {source && (
+                    <p className="mt-1 px-2 text-xs text-[#15803D]">
+                      Source phrase: <q className="font-medium">{source}</q>
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
 
           <form onSubmit={handleAddDeliverable} className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -575,57 +593,127 @@ export const GeneratedBriefPage: React.FC = () => {
             </Badge>
           </div>
 
-          <ul className="mt-4 space-y-2.5">
-            {brief.checklist.map((item) => (
-              <li
-                key={item.id}
-                className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${
-                  item.type === 'confirmed'
-                    ? 'border-[#BBF7D0]/80 bg-[#F0FDF4]/35'
-                    : 'border-[#FDE68A]/90 bg-[#FFFBEB]/45'
-                }`}
-              >
-                <div className="flex flex-1 items-center gap-3 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    onChange={() => handleToggleChecklist(item.id)}
-                    className="h-4 w-4 rounded border-[#D4D4D4] accent-[#DC2626] shrink-0 cursor-pointer"
-                    aria-label={`Mark ${item.label} complete`}
-                  />
-                  <input
-                    type="text"
-                    value={item.label}
-                    onChange={(e) => handleUpdateChecklistLabel(item.id, e.target.value)}
-                    className={`flex-1 rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-medium focus:border-[#DC2626] focus:bg-white focus:outline-none ${
-                      item.checked ? 'line-through text-[#737373]' : 'text-[#0A0A0A]'
-                    }`}
-                    aria-label="Checklist item label"
-                  />
-                </div>
-                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleChecklistType(item.id)}
-                    className="cursor-pointer"
-                    title="Click to switch between Confirmed and Follow-up"
-                  >
-                    <Badge variant={item.type === 'confirmed' ? 'confirmed' : 'unclear'}>
-                      {item.type === 'confirmed' ? 'Confirmed' : 'Follow-up'}
-                    </Badge>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveChecklist(item.id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] cursor-pointer"
-                    aria-label="Remove checklist item"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* Confirmed checklist items */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#15803D]">
+                Confirmed Deliverables ({brief.checklist.filter((c) => c.type === 'confirmed').length})
+              </p>
+              <ul className="space-y-2">
+                {brief.checklist.filter((c) => c.type === 'confirmed').length === 0 ? (
+                  <li className="rounded-xl border border-dashed border-[#D4D4D4] p-4 text-xs text-[#737373]">
+                    No confirmed deliverables yet.
+                  </li>
+                ) : (
+                  brief.checklist
+                    .filter((c) => c.type === 'confirmed')
+                    .map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#BBF7D0]/80 bg-[#F0FDF4]/35 p-3"
+                      >
+                        <div className="flex flex-1 items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={() => handleToggleChecklist(item.id)}
+                            className="h-4 w-4 rounded border-[#D4D4D4] accent-[#16A34A] shrink-0 cursor-pointer"
+                            aria-label={`Mark ${item.label} complete`}
+                          />
+                          <input
+                            type="text"
+                            value={item.label}
+                            onChange={(e) => handleUpdateChecklistLabel(item.id, e.target.value)}
+                            className={`flex-1 min-w-0 rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-medium focus:border-[#DC2626] focus:bg-white focus:outline-none ${
+                              item.checked ? 'line-through text-[#737373]' : 'text-[#0A0A0A]'
+                            }`}
+                            aria-label="Checklist item label"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleChecklistType(item.id)}
+                            className="cursor-pointer"
+                            title="Click to move to Follow-up"
+                          >
+                            <Badge variant="confirmed">Confirmed</Badge>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveChecklist(item.id)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] cursor-pointer"
+                            aria-label="Remove checklist item"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))
+                )}
+              </ul>
+            </div>
+
+            {/* Unresolved follow-up checklist items */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#B45309]">
+                Unresolved Follow-up ({brief.checklist.filter((c) => c.type === 'follow-up').length})
+              </p>
+              <ul className="space-y-2">
+                {brief.checklist.filter((c) => c.type === 'follow-up').length === 0 ? (
+                  <li className="rounded-xl border border-dashed border-[#D4D4D4] p-4 text-xs text-[#737373]">
+                    No unresolved follow-up items pending.
+                  </li>
+                ) : (
+                  brief.checklist
+                    .filter((c) => c.type === 'follow-up')
+                    .map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#FDE68A]/90 bg-[#FFFBEB]/45 p-3"
+                      >
+                        <div className="flex flex-1 items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={() => handleToggleChecklist(item.id)}
+                            className="h-4 w-4 rounded border-[#D4D4D4] accent-[#D97706] shrink-0 cursor-pointer"
+                            aria-label={`Mark ${item.label} complete`}
+                          />
+                          <input
+                            type="text"
+                            value={item.label}
+                            onChange={(e) => handleUpdateChecklistLabel(item.id, e.target.value)}
+                            className={`flex-1 min-w-0 rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-medium focus:border-[#DC2626] focus:bg-white focus:outline-none ${
+                              item.checked ? 'line-through text-[#737373]' : 'text-[#0A0A0A]'
+                            }`}
+                            aria-label="Follow-up item label"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleChecklistType(item.id)}
+                            className="cursor-pointer"
+                            title="Click to mark as Confirmed"
+                          >
+                            <Badge variant="unclear">Follow-up</Badge>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveChecklist(item.id)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] cursor-pointer"
+                            aria-label="Remove follow-up item"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))
+                )}
+              </ul>
+            </div>
+          </div>
 
           <form
             onSubmit={handleAddChecklist}
@@ -664,7 +752,7 @@ export const GeneratedBriefPage: React.FC = () => {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Analysis
             </Button>
-            <Button variant="ghost" onClick={handleStartNew}>
+            <Button variant="ghost" onClick={() => setConfirmNewOpen(true)}>
               <FilePlus2 className="h-4 w-4" aria-hidden="true" />
               Start New Brief
             </Button>
@@ -699,6 +787,25 @@ export const GeneratedBriefPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={confirmNewOpen}
+        title="Start a new project brief?"
+        description="This will clear your current draft and return to Request Input. Copy your brief first if you want to save it."
+        onClose={() => setConfirmNewOpen(false)}
+      >
+        <p className="text-sm text-[#525252]">
+          Current brief: <strong className="text-[#0A0A0A]">{brief.projectName}</strong>
+        </p>
+        <div className="mt-5 flex items-center justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setConfirmNewOpen(false)}>
+            Keep Editing
+          </Button>
+          <Button variant="primary" size="sm" onClick={handleStartNew}>
+            Start New Brief
+          </Button>
+        </div>
+      </Modal>
     </AppShell>
   );
 };
