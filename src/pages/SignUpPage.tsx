@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
@@ -14,9 +14,18 @@ interface SignUpErrors {
   confirmPassword?: string;
 }
 
+const WORKSPACE_PATHS = ['/new-brief', '/analysis', '/brief'];
+
+function workspaceDestination(state: unknown): string {
+  const from = (state as { from?: string } | null)?.from;
+  return from && WORKSPACE_PATHS.includes(from) ? from : '/new-brief';
+}
+
 export const SignUpPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginDemo } = useApp();
+  const location = useLocation();
+  const destination = workspaceDestination(location.state);
+  const { user, registerDemo } = useApp();
   const { showToast } = useToast();
 
   const [fullName, setFullName] = useState('');
@@ -26,6 +35,12 @@ export const SignUpPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      navigate(destination, { replace: true });
+    }
+  }, [user, destination, navigate]);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -55,9 +70,14 @@ export const SignUpPage: React.FC = () => {
 
     setSubmitting(true);
     window.setTimeout(() => {
-      loginDemo(fullName, email);
+      const result = registerDemo(fullName, email, password);
+      if (!result.ok) {
+        setSubmitting(false);
+        setErrors({ email: result.message });
+        return;
+      }
       showToast('Account created locally (frontend demo).', 'success');
-      navigate('/new-brief');
+      navigate(destination);
     }, 280);
   };
 
@@ -171,14 +191,15 @@ export const SignUpPage: React.FC = () => {
       </form>
 
       <div className="mt-5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-4 py-3 text-xs leading-relaxed text-[#525252]">
-        Frontend demo mode: your profile name and email are stored only in browser
-        local storage. No backend or database is connected yet.
+        Frontend demo: your name, email, and password are stored only in this
+        browser. No backend or database is connected.
       </div>
 
       <p className="mt-6 text-center text-sm text-[#525252]">
         Already have an account?{' '}
         <Link
           to="/login"
+          state={location.state}
           className="font-semibold text-[#DC2626] hover:text-[#B91C1C]"
         >
           Login

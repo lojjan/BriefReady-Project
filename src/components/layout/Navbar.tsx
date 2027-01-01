@@ -5,11 +5,15 @@ import { Logo } from '../brand/Logo';
 import { Container } from '../ui/Container';
 import { buttonClasses } from '../ui/Button';
 import { NAV_ITEMS } from '../../data/landingContent';
+import { useApp } from '../../context/AppContext';
+import { useToast } from '../../context/ToastContext';
 
 export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
+  const { user, logoutDemo } = useApp();
+  const { showToast } = useToast();
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -68,6 +72,15 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.hash]);
+
+  const handleLogout = () => {
+    logoutDemo();
+    setMobileOpen(false);
+    showToast('Signed out of demo session.', 'info');
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+  };
 
   const handleSectionClick = (sectionId: string) => {
     setMobileOpen(false);
@@ -147,18 +160,44 @@ export const Navbar: React.FC = () => {
           </ul>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <Link
-              to="/login"
-              className={buttonClasses({ variant: 'ghost', size: 'sm' })}
-            >
-              Login
-            </Link>
-            <Link
-              to="/signup"
-              className={buttonClasses({ variant: 'dark', size: 'sm' })}
-            >
-              Sign Up
-            </Link>
+            {user ? (
+              <>
+                <span
+                  className="max-w-[10rem] truncate text-sm font-medium text-[#0A0A0A]"
+                  title={user.name}
+                >
+                  {user.name}
+                </span>
+                <Link
+                  to="/new-brief"
+                  className={buttonClasses({ variant: 'ghost', size: 'sm' })}
+                >
+                  Workspace
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className={buttonClasses({ variant: 'dark', size: 'sm' })}
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className={buttonClasses({ variant: 'ghost', size: 'sm' })}
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/signup"
+                  className={buttonClasses({ variant: 'dark', size: 'sm' })}
+                >
+                  Sign Up
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -205,19 +244,42 @@ export const Navbar: React.FC = () => {
               );
             })}
           </ul>
-          <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[#F0F0F0] pt-4">
-            <Link
-              to="/login"
-              className={buttonClasses({ variant: 'secondary', size: 'md', fullWidth: true })}
-            >
-              Login
-            </Link>
-            <Link
-              to="/signup"
-              className={buttonClasses({ variant: 'dark', size: 'md', fullWidth: true })}
-            >
-              Sign Up
-            </Link>
+          <div className="mt-4 border-t border-[#F0F0F0] pt-4">
+            {user ? (
+              <div className="space-y-2.5">
+                <p className="truncate px-1 text-sm font-semibold text-[#0A0A0A]">
+                  {user.name}
+                </p>
+                <Link
+                  to="/new-brief"
+                  className={buttonClasses({ variant: 'dark', size: 'md', fullWidth: true })}
+                >
+                  Workspace
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className={buttonClasses({ variant: 'secondary', size: 'md', fullWidth: true })}
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  to="/login"
+                  className={buttonClasses({ variant: 'secondary', size: 'md', fullWidth: true })}
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/signup"
+                  className={buttonClasses({ variant: 'dark', size: 'md', fullWidth: true })}
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}

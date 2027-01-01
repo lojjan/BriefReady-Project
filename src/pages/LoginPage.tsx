@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
@@ -13,9 +13,18 @@ interface LoginErrors {
   password?: string;
 }
 
+const WORKSPACE_PATHS = ['/new-brief', '/analysis', '/brief'];
+
+function workspaceDestination(state: unknown): string {
+  const from = (state as { from?: string } | null)?.from;
+  return from && WORKSPACE_PATHS.includes(from) ? from : '/new-brief';
+}
+
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginDemo } = useApp();
+  const location = useLocation();
+  const destination = workspaceDestination(location.state);
+  const { user, loginDemo, hasRegisteredEmail } = useApp();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -26,7 +35,14 @@ export const LoginPage: React.FC = () => {
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
+  const [resetError, setResetError] = useState<string | undefined>();
   const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      navigate(destination, { replace: true });
+    }
+  }, [user, destination, navigate]);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -47,15 +63,33 @@ export const LoginPage: React.FC = () => {
 
     setSubmitting(true);
     window.setTimeout(() => {
-      loginDemo('', email);
+      const result = loginDemo(email, password);
+      if (!result.ok) {
+        setSubmitting(false);
+        setErrors({ password: result.message });
+        return;
+      }
       showToast('Signed in to BriefReady (frontend demo).', 'success');
-      navigate('/new-brief');
+      navigate(destination);
     }, 260);
   };
 
   const handleResetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetEmail.trim()) return;
+    const trimmed = resetEmail.trim();
+    if (!trimmed) {
+      setResetError('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setResetError('Please enter a valid email address.');
+      return;
+    }
+    if (!hasRegisteredEmail(trimmed)) {
+      setResetError('No account found for this email.');
+      return;
+    }
+    setResetError(undefined);
     setResetSent(true);
   };
 
@@ -91,6 +125,7 @@ export const LoginPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setResetEmail(email);
+                setResetError(undefined);
                 setResetSent(false);
                 setForgotOpen(true);
               }}
@@ -152,14 +187,15 @@ export const LoginPage: React.FC = () => {
       </form>
 
       <div className="mt-5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-4 py-3 text-xs leading-relaxed text-[#525252]">
-        Frontend demo mode: any valid email and 6+ character password will open the
-        workspace locally. No authentication provider is connected yet.
+        Frontend demo: log in with an email and password registered in this browser.
+        No authentication provider is connected.
       </div>
 
       <p className="mt-6 text-center text-sm text-[#525252]">
         Don’t have an account?{' '}
         <Link
           to="/signup"
+          state={location.state}
           className="font-semibold text-[#DC2626] hover:text-[#B91C1C]"
         >
           Create an account
@@ -201,7 +237,11 @@ export const LoginPage: React.FC = () => {
               required
               placeholder="you@studio.com"
               value={resetEmail}
-              onChange={(e) => setResetEmail(e.target.value)}
+              onChange={(e) => {
+                setResetEmail(e.target.value);
+                if (resetError) setResetError(undefined);
+              }}
+              error={resetError}
             />
             <div className="flex items-center justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => setForgotOpen(false)}>

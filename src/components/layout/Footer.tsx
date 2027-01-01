@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from '../brand/Logo';
 import { Container } from '../ui/Container';
+import { useApp } from '../../context/AppContext';
 
 const FOOTER_NAV = [
   { label: 'Home', sectionId: 'home' },
@@ -15,6 +16,7 @@ export const Footer: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
+  const { user } = useApp();
 
   const handleScroll = (sectionId: string) => {
     if (isHome) {
@@ -86,7 +88,7 @@ export const Footer: React.FC = () => {
             <ul className="mt-4 space-y-2.5">
               <li>
                 <Link
-                  to="/new-brief"
+                  to={user ? '/new-brief' : '/signup'}
                   className="text-sm font-medium text-[#FCA5A5] hover:text-[#DC2626] transition-colors"
                 >
                   Get Started
