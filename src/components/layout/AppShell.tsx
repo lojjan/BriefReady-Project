@@ -47,15 +47,15 @@ export const AppShell: React.FC<AppShellProps> = ({
   pageTitle,
   pageSubtitle,
 }) => {
-  const { user, analysis, logoutDemo } = useApp();
+  const { user, analysis, logoutAccount } = useApp();
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const profileName = user?.name || 'Alex Morgan';
-  const profileEmail = user?.email || 'demo@briefready.example';
-  const profileRole = user?.roleLabel || 'Freelancer · Demo Session';
+  const profileName = user?.name || 'Freelancer';
+  const profileEmail = user?.email || '';
+  const profileRole = user?.roleLabel || 'Freelancer Account';
   const initials = profileName
     .split(/\s+/)
     .filter(Boolean)
@@ -63,9 +63,13 @@ export const AppShell: React.FC<AppShellProps> = ({
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('') || 'BR';
 
-  const handleLogout = () => {
-    logoutDemo();
-    showToast('Signed out of demo session.', 'info');
+  const handleLogout = async () => {
+    const result = await logoutAccount();
+    if (!result.ok) {
+      showToast(result.error || 'Could not sign out. Please try again.', 'error');
+      return;
+    }
+    showToast('Signed out of BriefReady.', 'info');
     navigate('/');
   };
 

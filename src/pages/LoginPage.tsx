@@ -35,8 +35,9 @@ export const LoginPage: React.FC = () => {
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError('');
     const next: LoginErrors = {};
     if (!email.trim()) {
@@ -44,19 +45,16 @@ export const LoginPage: React.FC = () => {
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       next.email = 'Please enter a valid email address.';
     }
-    if (!password.trim()) {
+    if (!password) {
       next.password = 'Please enter your password.';
-    } else if (password.length < 8) {
-      next.password = 'Password must be at least 8 characters.';
     }
 
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
-    window.setTimeout(() => {
-      const result = loginAccount(email, password);
-      setSubmitting(false);
+    try {
+      const result = await loginAccount(email, password);
       if (!result.ok) {
         setFormError(result.error || 'Unable to log in. Please try again.');
         showToast(result.error || 'Login failed.', 'error');
@@ -64,7 +62,9 @@ export const LoginPage: React.FC = () => {
       }
       showToast('Signed in to BriefReady.', 'success');
       navigate(destination, { replace: true });
-    }, 220);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleResetSubmit = (e: React.FormEvent) => {
@@ -176,8 +176,8 @@ export const LoginPage: React.FC = () => {
       </form>
 
       <div className="mt-5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-4 py-3 text-xs leading-relaxed text-[#525252]">
-        Local frontend session: create an account on the Sign Up page first. Accounts are
-        stored in browser local storage until the backend is connected.
+        Your session is secured with HTTP-only authentication cookies managed by the
+        BriefReady backend.
       </div>
 
       <p className="mt-6 text-center text-sm text-[#525252]">

@@ -63,7 +63,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         </div>
 
         <div className="relative text-xs text-[#737373]">
-          Frontend-only demo · No database or external authentication provider connected.
+          Secured with encrypted passwords and HTTP-only session cookies.
         </div>
       </div>
 

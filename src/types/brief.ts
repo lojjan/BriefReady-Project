@@ -96,18 +96,20 @@ export interface AnalysisStageInfo {
   detail?: string;
 }
 
+export interface BackendUser {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserSession {
+  id: string;
   name: string;
   email: string;
   roleLabel: string;
   signedInAt: string;
-}
-
-export interface StoredUserAccount {
-  name: string;
-  email: string;
-  passwordHash: string;
-  createdAt: string;
 }
 
 export interface SampleRequestOption {

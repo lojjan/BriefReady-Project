@@ -28,8 +28,9 @@ export const SignUpPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError('');
     const next: SignUpErrors = {};
 
@@ -58,9 +59,8 @@ export const SignUpPage: React.FC = () => {
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
-    window.setTimeout(() => {
-      const result = signupAccount(fullName, email, password);
-      setSubmitting(false);
+    try {
+      const result = await signupAccount(fullName, email, password);
       if (!result.ok) {
         setFormError(result.error || 'Could not create account.');
         showToast(result.error || 'Registration failed.', 'error');
@@ -68,7 +68,9 @@ export const SignUpPage: React.FC = () => {
       }
       showToast('Account created. Welcome to BriefReady!', 'success');
       navigate('/new-brief', { replace: true });
-    }, 240);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -191,8 +193,8 @@ export const SignUpPage: React.FC = () => {
       </form>
 
       <div className="mt-5 rounded-xl border border-[#ECECEC] bg-[#FAFAFA] px-4 py-3 text-xs leading-relaxed text-[#525252]">
-        Frontend demo mode: your profile name and email are stored only in browser
-        local storage. No backend or database is connected yet.
+        Your account is stored securely on the BriefReady backend with encrypted passwords
+        and HTTP-only session cookies.
       </div>
 
       <p className="mt-6 text-center text-sm text-[#525252]">

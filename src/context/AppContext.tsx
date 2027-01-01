@@ -1,32 +1,41 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type {
   AnalysisResult,
+  BackendUser,
   ClarificationQuestion,
   ProjectBriefData,
-  StoredUserAccount,
   UserSession,
 } from '../types/brief';
+import { apiRequest } from '../lib/api';
 import { buildPdfSampleAnalysis } from '../lib/requestAnalyzer';
 
-const STORAGE_KEY_USER = 'briefready_demo_user_v1';
-const STORAGE_KEY_ACCOUNTS = 'briefready_demo_accounts_v1';
+// Preserves analysis & project brief data locally until database persistence milestone
 const STORAGE_KEY_ANALYSIS = 'briefready_demo_analysis_v1';
+
+// Legacy demo authentication keys to clean up on startup
+const LEGACY_STORAGE_KEY_USER = 'briefready_demo_user_v1';
+const LEGACY_STORAGE_KEY_ACCOUNTS = 'briefready_demo_accounts_v1';
 
 export interface AuthActionResult {
   ok: boolean;
   error?: string;
 }
 
+interface AuthUserResponse {
+  user: BackendUser;
+}
+
 interface AppContextValue {
   user: UserSession | null;
+  authLoading: boolean;
   draftProjectName: string;
   draftRequestText: string;
   analysis: AnalysisResult | null;
   setDraftProjectName: (value: string) => void;
   setDraftRequestText: (value: string) => void;
-  signupAccount: (name: string, email: string, password: string) => AuthActionResult;
-  loginAccount: (email: string, password: string) => AuthActionResult;
-  logoutDemo: () => void;
+  signupAccount: (name: string, email: string, password: string) => Promise<AuthActionResult>;
+  loginAccount: (email: string, password: string) => Promise<AuthActionResult>;
+  logoutAccount: () => Promise<AuthActionResult>;
   saveAnalysis: (result: AnalysisResult) => void;
   loadSampleAnalysis: () => AnalysisResult;
   updateQuestions: (questions: ClarificationQuestion[]) => void;
@@ -45,18 +54,19 @@ function readStorage<T>(key: string): T | null {
   }
 }
 
-function hashLocalPassword(password: string): string {
-  let hash = 5381;
-  for (let i = 0; i < password.length; i += 1) {
-    hash = (hash * 33) ^ password.charCodeAt(i);
-  }
-  return `br_${(hash >>> 0).toString(16)}`;
+function toUserSession(user: BackendUser): UserSession {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    roleLabel: 'Freelancer Account',
+    signedInAt: user.createdAt,
+  };
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserSession | null>(() =>
-    readStorage<UserSession>(STORAGE_KEY_USER)
-  );
+  const [user, setUser] = useState<UserSession | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(() =>
     readStorage<AnalysisResult>(STORAGE_KEY_ANALYSIS)
   );
@@ -67,17 +77,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () => analysis?.originalRequest ?? ''
   );
 
+  // Restore authenticated session from backend HTTP-only cookie on startup
   useEffect(() => {
+    let active = true;
+
     try {
-      if (user) {
-        window.localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY_USER);
-      }
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_USER);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_ACCOUNTS);
     } catch {
       // Ignore storage errors in restricted browsing modes
     }
-  }, [user]);
+
+    apiRequest<AuthUserResponse>('/auth/me', { method: 'GET' }).then((result) => {
+      if (!active) return;
+      if (result.ok && result.data?.user) {
+        setUser(toUserSession(result.data.user));
+      } else {
+        setUser(null);
+      }
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -92,81 +116,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [analysis]);
 
   const signupAccount = useCallback(
-    (name: string, email: string, password: string): AuthActionResult => {
-      const cleanName = name.trim();
-      const cleanEmail = email.trim().toLowerCase();
+    async (name: string, email: string, password: string): Promise<AuthActionResult> => {
+      const result = await apiRequest<AuthUserResponse>('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
 
-      if (cleanName.length < 2) {
-        return { ok: false, error: 'Please enter your full name.' };
-      }
-
-      const accounts = readStorage<StoredUserAccount[]>(STORAGE_KEY_ACCOUNTS) ?? [];
-      if (accounts.some((acc) => acc.email === cleanEmail)) {
+      if (!result.ok || !result.data?.user) {
         return {
           ok: false,
-          error: 'An account with this email already exists. Please log in instead.',
+          error: result.error || 'Could not create account. Please try again.',
         };
       }
 
-      const newAccount: StoredUserAccount = {
-        name: cleanName,
-        email: cleanEmail,
-        passwordHash: hashLocalPassword(password),
-        createdAt: new Date().toISOString(),
-      };
-
-      try {
-        window.localStorage.setItem(
-          STORAGE_KEY_ACCOUNTS,
-          JSON.stringify([...accounts, newAccount])
-        );
-      } catch {
-        // Ignore storage errors
-      }
-
-      setUser({
-        name: cleanName,
-        email: cleanEmail,
-        roleLabel: 'Freelancer · Local Session',
-        signedInAt: new Date().toISOString(),
-      });
-
+      setUser(toUserSession(result.data.user));
       return { ok: true };
     },
     []
   );
 
-  const loginAccount = useCallback((email: string, password: string): AuthActionResult => {
-    const cleanEmail = email.trim().toLowerCase();
-    const accounts = readStorage<StoredUserAccount[]>(STORAGE_KEY_ACCOUNTS) ?? [];
-    const matched = accounts.find((acc) => acc.email === cleanEmail);
+  const loginAccount = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      const result = await apiRequest<AuthUserResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
 
-    if (!matched) {
-      return {
-        ok: false,
-        error: 'No account found for that email address. Create an account first to get started.',
-      };
-    }
+      if (!result.ok || !result.data?.user) {
+        return {
+          ok: false,
+          error: result.error || 'Invalid email or password.',
+        };
+      }
 
-    if (matched.passwordHash !== hashLocalPassword(password)) {
-      return {
-        ok: false,
-        error: 'Incorrect password. Please try again or use Forgot password.',
-      };
-    }
+      setUser(toUserSession(result.data.user));
+      return { ok: true };
+    },
+    []
+  );
 
-    setUser({
-      name: matched.name,
-      email: matched.email,
-      roleLabel: 'Freelancer · Local Session',
-      signedInAt: new Date().toISOString(),
+  const logoutAccount = useCallback(async (): Promise<AuthActionResult> => {
+    const result = await apiRequest<{ message: string }>('/auth/logout', {
+      method: 'POST',
     });
 
-    return { ok: true };
-  }, []);
+    // Clear frontend session state on success or if the session was already expired (401)
+    if (result.ok || result.status === 401) {
+      setUser(null);
+      return { ok: true };
+    }
 
-  const logoutDemo = useCallback(() => {
-    setUser(null);
+    return {
+      ok: false,
+      error: result.error || 'Could not sign out right now. Please try again.',
+    };
   }, []);
 
   const saveAnalysis = useCallback((result: AnalysisResult) => {
@@ -207,6 +217,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         user,
+        authLoading,
         draftProjectName,
         draftRequestText,
         analysis,
@@ -214,7 +225,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDraftRequestText,
         signupAccount,
         loginAccount,
-        logoutDemo,
+        logoutAccount,
         saveAnalysis,
         loadSampleAnalysis,
         updateQuestions,
