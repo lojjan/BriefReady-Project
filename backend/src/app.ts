@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { healthRouter } from './routes/healthRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 import { analysisRouter } from './routes/analysisRoutes.js';
+import { briefRouter } from './routes/briefRoutes.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -39,6 +40,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/api', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/analysis', analysisRouter);
+app.use('/api/briefs', briefRouter);
 
 // Consistent 404 and centralized error handling
 app.use(notFound);
