@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { connectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { healthRouter } from './routes/healthRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
@@ -36,6 +37,26 @@ app.use(
 app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
+// Ensure MongoDB is connected in serverless environments (no-op when already connected)
+app.use(async (req, _res, next) => {
+  if (req.method === 'OPTIONS') {
+    next();
+    return;
+  }
+
+  try {
+    await connectDatabase();
+    next();
+  } catch (err) {
+    if (req.path === '/api/health') {
+      // Allow /api/health to report 503 degraded instead of throwing a generic 500
+      next();
+      return;
+    }
+    next(err);
+  }
+});
+
 // API routes
 app.use('/api', healthRouter);
 app.use('/api/auth', authRouter);
@@ -45,3 +66,5 @@ app.use('/api/briefs', briefRouter);
 // Consistent 404 and centralized error handling
 app.use(notFound);
 app.use(errorHandler);
+
+export default app;

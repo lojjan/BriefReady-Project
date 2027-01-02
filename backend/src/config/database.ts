@@ -4,15 +4,35 @@ import { env } from './env.js';
 
 const ATLAS_DNS_SERVERS = ['8.8.8.8', '8.8.4.4'];
 
+let connectionPromise: Promise<typeof mongoose> | null = null;
+let listenersRegistered = false;
+
 /**
- * Configures Node.js to use Google Public DNS for mongodb+srv:// SRV lookups.
- * Workaround for Windows 11 environments where Node's default resolver refuses SRV queries.
- * Safe to remove once local/system DNS resolves Atlas SRV records directly.
+ * Configures Node.js to use Google Public DNS for mongodb+srv:// SRV lookups
+ * on Windows 11 environments where Node's default resolver refuses SRV queries.
+ * Linux/serverless runtimes (such as Vercel) resolve SRV records natively.
  */
 function configureDnsForAtlasSrv(): void {
-  if (env.MONGODB_URI.startsWith('mongodb+srv://')) {
+  if (process.platform === 'win32' && env.MONGODB_URI.startsWith('mongodb+srv://')) {
     dns.setServers(ATLAS_DNS_SERVERS);
   }
+}
+
+function registerConnectionListeners(): void {
+  if (listenersRegistered) return;
+  listenersRegistered = true;
+
+  mongoose.connection.on('error', (err) => {
+    console.error(
+      'MongoDB connection error:',
+      err instanceof Error ? err.message : 'Unknown database error'
+    );
+  });
+
+  mongoose.connection.on('disconnected', () => {
+    connectionPromise = null;
+    console.warn('MongoDB disconnected.');
+  });
 }
 
 export type DatabaseStatus = 'connected' | 'connecting' | 'disconnecting' | 'disconnected';
@@ -31,39 +51,45 @@ export function getDatabaseStatus(): DatabaseStatus {
 
 /**
  * Connects to the existing MongoDB Atlas cluster using MONGODB_URI.
- * Never logs the connection string or credentials.
+ * Reuses active connections and shares in-flight promises across concurrent
+ * serverless invocations. Never logs the connection string or credentials.
  */
 export async function connectDatabase(): Promise<void> {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
   if (!env.MONGODB_URI) {
     throw new Error(
       'MONGODB_URI is not set. Add your MongoDB Atlas connection string to backend/.env before starting the server.'
     );
   }
 
-  configureDnsForAtlasSrv();
+  if (!connectionPromise) {
+    configureDnsForAtlasSrv();
+    registerConnectionListeners();
+    mongoose.set('strictQuery', true);
 
-  mongoose.set('strictQuery', true);
+    connectionPromise = mongoose
+      .connect(env.MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+      })
+      .then((connection) => {
+        console.log(`Connected to MongoDB database: ${connection.connection.name}`);
+        return connection;
+      })
+      .catch((err) => {
+        connectionPromise = null;
+        throw err;
+      });
+  }
 
-  mongoose.connection.on('error', (err) => {
-    console.error(
-      'MongoDB connection error:',
-      err instanceof Error ? err.message : 'Unknown database error'
-    );
-  });
-
-  mongoose.connection.on('disconnected', () => {
-    console.warn('MongoDB disconnected.');
-  });
-
-  const connection = await mongoose.connect(env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 10000,
-  });
-
-  console.log(`Connected to MongoDB database: ${connection.connection.name}`);
+  await connectionPromise;
 }
 
 /** Gracefully closes the active MongoDB connection. */
 export async function disconnectDatabase(): Promise<void> {
+  connectionPromise = null;
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
