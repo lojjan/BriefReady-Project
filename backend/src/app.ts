@@ -18,8 +18,12 @@ if (env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
 
-// Apply standard security HTTP headers
-app.use(helmet());
+// Apply standard security HTTP headers while allowing cross-origin API reads
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
 // Allow exact configured frontend origin(s) with credentials for HTTP-only cookies
 const allowedOrigins = env.CLIENT_ORIGIN.split(',')
