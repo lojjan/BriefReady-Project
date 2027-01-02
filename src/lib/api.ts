@@ -1,9 +1,17 @@
-const DEFAULT_API_BASE_URL = import.meta.env.DEV
-  ? 'http://localhost:5000/api'
-  : 'https://briefready-backend-indol.vercel.app/api';
+const PROD_BACKEND_ORIGIN = 'https://briefready-backend-indol.vercel.app';
 
 function resolveApiBaseUrl(rawUrl?: string): string {
-  const trimmed = (rawUrl || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, '');
+  if (import.meta.env.DEV) {
+    const trimmed = (rawUrl || 'http://localhost:5000/api').trim().replace(/\/+$/, '');
+    return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+  }
+
+  // In production on Vercel, route requests same-origin through /api/* rewrite
+  // so cookies are first-party and cross-origin CORS/blocker failures are avoided.
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === PROD_BACKEND_ORIGIN || trimmed === `${PROD_BACKEND_ORIGIN}/api`) {
+    return '/api';
+  }
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
 }
 
