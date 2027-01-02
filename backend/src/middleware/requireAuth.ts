@@ -1,3 +1,5 @@
+/// <reference path="../types/express.d.ts" />
+
 import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/AppError.js';
 import {
