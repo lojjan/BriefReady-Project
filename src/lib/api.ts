@@ -1,7 +1,13 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(
-  /\/+$/,
-  ''
-);
+const DEFAULT_API_BASE_URL = import.meta.env.DEV
+  ? 'http://localhost:5000/api'
+  : 'https://briefready-backend-indol.vercel.app/api';
+
+function resolveApiBaseUrl(rawUrl?: string): string {
+  const trimmed = (rawUrl || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 
 export interface ApiResult<T> {
   ok: boolean;
