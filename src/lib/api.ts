@@ -30,49 +30,70 @@ export async function apiRequest<T>(
   options: RequestInit = {}
 ): Promise<ApiResult<T>> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const method = (options.method || 'GET').toUpperCase();
+  const url = `${API_BASE_URL}${normalizedPath}`;
   const headers = new Headers(options.headers);
 
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
+  let response: Response;
   try {
-    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
+    response = await fetch(url, {
       ...options,
+      method,
       headers,
       credentials: 'include',
     });
-
-    const contentType = response.headers.get('content-type') || '';
-    const payload = contentType.includes('application/json')
-      ? ((await response.json()) as unknown)
-      : null;
-
-    if (!response.ok) {
-      let message = 'Request failed. Please try again.';
-      if (payload && typeof payload === 'object') {
-        const errBody = payload as ErrorResponseBody;
-        if (typeof errBody.message === 'string' && errBody.message.trim()) {
-          message = errBody.message;
-        }
-      }
-      return {
-        ok: false,
-        status: response.status,
-        error: message,
-      };
-    }
-
-    return {
-      ok: true,
-      status: response.status,
-      data: (payload ?? undefined) as T,
-    };
-  } catch {
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
+    console.error(`[BriefReady API] ${method} ${url} failed:`, detail);
     return {
       ok: false,
       status: 0,
-      error: 'Unable to reach the server. Please verify the backend is running and try again.',
+      error:
+        'Unable to reach the server. Check your internet connection or browser blockers and try again.',
     };
   }
+
+  let payload: unknown = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      payload = await response.json();
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Malformed JSON';
+      console.error(
+        `[BriefReady API] ${method} ${url} returned invalid JSON (HTTP ${response.status}):`,
+        detail
+      );
+      return {
+        ok: false,
+        status: response.status,
+        error: `Received an invalid response from the server (HTTP ${response.status}). Please try again.`,
+      };
+    }
+  }
+
+  if (!response.ok) {
+    let message = `Request failed (HTTP ${response.status}). Please try again.`;
+    if (payload && typeof payload === 'object') {
+      const errBody = payload as ErrorResponseBody;
+      if (typeof errBody.message === 'string' && errBody.message.trim()) {
+        message = errBody.message;
+      }
+    }
+    return {
+      ok: false,
+      status: response.status,
+      error: message,
+    };
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    data: (payload ?? undefined) as T,
+  };
 }
