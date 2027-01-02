@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import { connectDatabase } from './config/database.js';
+import { connectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
 import { healthRouter } from './routes/healthRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
@@ -52,13 +52,39 @@ app.use(async (req, _res, next) => {
     await connectDatabase();
     next();
   } catch (err) {
-    if (req.path === '/api/health') {
-      // Allow /api/health to report 503 degraded instead of throwing a generic 500
+    if (req.path === '/' || req.path === '/api/health') {
+      // Allow root and /api/health to report actual degraded DB status instead of a generic 500
       next();
       return;
     }
     next(err);
   }
+});
+
+// Root API status endpoint
+app.get('/', async (_req, res) => {
+  if (getDatabaseStatus() !== 'connected') {
+    try {
+      await connectDatabase();
+    } catch (err) {
+      console.error(
+        'Root status MongoDB connection error:',
+        err instanceof Error ? err.message : 'Unknown database error'
+      );
+    }
+  }
+
+  const databaseStatus = getDatabaseStatus();
+  const isHealthy = databaseStatus === 'connected';
+
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'ok' : 'degraded',
+    service: 'BriefReady Backend API',
+    message: isHealthy
+      ? 'Backend is running successfully'
+      : 'Backend is running, but database is currently unavailable',
+    database: databaseStatus,
+  });
 });
 
 // API routes
