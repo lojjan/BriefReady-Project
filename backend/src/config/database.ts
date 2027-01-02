@@ -73,6 +73,8 @@ export async function connectDatabase(): Promise<void> {
     connectionPromise = mongoose
       .connect(env.MONGODB_URI, {
         serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
+        maxPoolSize: 5,
       })
       .then((connection) => {
         console.log(`Connected to MongoDB database: ${connection.connection.name}`);
